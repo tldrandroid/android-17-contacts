@@ -1,0 +1,11 @@
+*.iml
+
+.agent
+.DS_Store
+.idea
+.gradle
+
+local.properties
+/local.properties
+
+/build
