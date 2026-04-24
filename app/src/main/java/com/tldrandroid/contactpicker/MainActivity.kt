@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
@@ -202,7 +204,6 @@ fun ContactItem(contact: Contact) {
     ) {
         ListItem(
             headlineContent = { Text(contact.name, fontWeight = FontWeight.SemiBold) },
-            supportingContent = { Text(contact.email) },
             leadingContent = {
                 Icon(
                     Icons.Default.Person,
@@ -210,12 +211,34 @@ fun ContactItem(contact: Contact) {
                     tint = MaterialTheme.colorScheme.primary
                 )
             },
-            trailingContent = {
-                Icon(
-                    Icons.Default.Email,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary
-                )
+            supportingContent = {
+                Column {
+                    if (!contact.email.isNullOrBlank()) {
+                        ListItem(
+                            headlineContent = { Text(contact.email) },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.Email,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        )
+                    }
+
+                    if (!contact.phoneNumber.isNullOrBlank()) {
+                        ListItem(
+                            headlineContent = { Text(contact.phoneNumber) },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.Call,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        )
+                    }
+                }
             }
         )
     }
