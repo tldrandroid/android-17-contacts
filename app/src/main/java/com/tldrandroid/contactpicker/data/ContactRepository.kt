@@ -1,13 +1,14 @@
 package com.tldrandroid.contactpicker.data
 
 import android.content.ContentResolver
+import android.net.Uri
 import android.provider.ContactsContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class ContactRepository(private val contentResolver: ContentResolver) {
 
-    suspend fun fetchContacts(): List<Contact> = withContext(Dispatchers.IO) {
+    suspend fun fetchContacts(uri: Uri): List<Contact> = withContext(Dispatchers.IO) {
         // Local cache
         val contacts = mutableMapOf<String, Contact>()
 
@@ -23,20 +24,12 @@ class ContactRepository(private val contentResolver: ContentResolver) {
             ContactsContract.CommonDataKinds.Phone.NUMBER
         )
 
-        val selection =
-            "${ContactsContract.Data.MIMETYPE} = ? OR ${ContactsContract.Data.MIMETYPE} = ? OR ${ContactsContract.Data.MIMETYPE} = ?"
-
-        val selectionArgs = arrayOf(
-            ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE,
-            ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE,
-            ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
-        )
-
+        // Session URI does not support selection or selectionArgs
         contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
+            uri,
             projection,
-            selection,
-            selectionArgs,
+            null,
+            null,
             null
         )?.use { cursor ->
             // Get the column indices for each of the returned rows

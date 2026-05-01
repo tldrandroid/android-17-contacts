@@ -5,18 +5,13 @@ plugins {
 
 android {
     namespace = "com.tldrandroid.contactpicker"
-
-    compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.tldrandroid.contactpicker"
 
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
 
         versionCode = 1
         versionName = "1.0.0"
@@ -56,8 +51,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.material)
-
-    implementation(libs.accompanist.permissions)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

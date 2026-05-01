@@ -1,13 +1,16 @@
 package com.tldrandroid.contactpicker
 
-import android.Manifest
+import android.app.Activity
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
+import android.provider.ContactsContract
+import android.provider.ContactsPickerSessionContract.ACTION_PICK_CONTACTS
+import android.provider.ContactsPickerSessionContract.EXTRA_PICK_CONTACTS_REQUESTED_DATA_FIELDS
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,7 +26,6 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,12 +39,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,10 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.google.accompanist.permissions.ExperimentalPermissionsApi
-import com.google.accompanist.permissions.isGranted
-import com.google.accompanist.permissions.rememberPermissionState
-import com.google.accompanist.permissions.shouldShowRationale
 import com.tldrandroid.contactpicker.data.Contact
 import com.tldrandroid.contactpicker.data.ContactRepository
 import com.tldrandroid.contactpicker.ui.ContactUiState
@@ -74,7 +68,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactPickerApp() {
     val context = LocalContext.current
@@ -82,14 +76,13 @@ fun ContactPickerApp() {
     val viewModel: ContactViewModel = viewModel(factory = ContactViewModelFactory(repository))
     val uiState by viewModel.uiState.collectAsState()
 
-    val permissionState = rememberPermissionState(Manifest.permission.READ_CONTACTS)
-    var hasRequestedPermission by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(permissionState.status.isGranted) {
-        if (permissionState.status.isGranted) {
-            viewModel.onPermissionGranted()
-        } else {
-            viewModel.onPermissionDenied()
+    val pickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data?.let { uri ->
+                viewModel.onContactsPicked(uri)
+            }
         }
     }
 
@@ -113,57 +106,36 @@ fun ContactPickerApp() {
         ) {
             Button(
                 onClick = {
-                    when {
-                        permissionState.status.isGranted -> {
-                            viewModel.onPermissionGranted()
-                        }
+                    val requestedFields = arrayListOf(
+                        ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE,
+                        ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE,
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
+                    )
 
-                        permissionState.status.shouldShowRationale || !hasRequestedPermission -> {
-                            permissionState.launchPermissionRequest()
-                            hasRequestedPermission = true
-                        }
+                    val intent = Intent(ACTION_PICK_CONTACTS).apply {
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
 
-                        else -> {
-                            // Open Settings
-                            val intent =
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                    data = Uri.fromParts("package", context.packageName, null)
-                                }
-
-                            context.startActivity(intent)
-                        }
+                        putStringArrayListExtra(
+                            EXTRA_PICK_CONTACTS_REQUESTED_DATA_FIELDS,
+                            requestedFields
+                        )
                     }
+
+                    pickerLauncher.launch(intent)
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = if (permissionState.status.isGranted) Icons.Default.ContactPage else Icons.Default.Settings,
+                    imageVector = Icons.Default.ContactPage,
                     contentDescription = null
                 )
                 Spacer(Modifier.padding(4.dp))
-
-                val buttonText = when {
-                    permissionState.status.isGranted -> "Refresh Contacts"
-                    permissionState.status.shouldShowRationale || !hasRequestedPermission -> "Grant Permission"
-                    else -> "Open Settings"
-                }
-
-                Text(buttonText)
+                Text("Pick Contacts")
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             when (val state = uiState) {
-                is ContactUiState.NoAccess -> {
-                    val message =
-                        if (!hasRequestedPermission || permissionState.status.shouldShowRationale) {
-                            "Access to contacts is required to display them here."
-                        } else {
-                            "Permission permanently denied. Please allow contact access in settings."
-                        }
-                    EmptyStateView(message)
-                }
-
                 is ContactUiState.Loading -> {
                     CircularProgressIndicator(modifier = Modifier.padding(32.dp))
                 }
