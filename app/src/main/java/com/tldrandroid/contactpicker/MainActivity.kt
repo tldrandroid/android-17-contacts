@@ -1,13 +1,21 @@
 package com.tldrandroid.contactpicker
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.ContactsContract
+import android.provider.ContactsPickerSessionContract.ACTION_PICK_CONTACTS
+import android.provider.ContactsPickerSessionContract.EXTRA_PICK_CONTACTS_REQUESTED_DATA_FIELDS
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -82,14 +90,33 @@ fun ContactPickerApp() {
     val viewModel: ContactViewModel = viewModel(factory = ContactViewModelFactory(repository))
     val uiState by viewModel.uiState.collectAsState()
 
+    val isApi37OrAbove = Build.VERSION.SDK_INT >= 37
+
+    // Picker for API 37+
+    val pickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data?.let { uri ->
+                @SuppressLint("NewApi") // Checked at launch-time
+                viewModel.onContactsPicked(uri)
+            }
+        }
+    }
+
+    // Permission state for API 36-
     val permissionState = rememberPermissionState(Manifest.permission.READ_CONTACTS)
     var hasRequestedPermission by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(permissionState.status.isGranted) {
-        if (permissionState.status.isGranted) {
-            viewModel.onPermissionGranted()
+    LaunchedEffect(permissionState.status.isGranted, isApi37OrAbove) {
+        if (isApi37OrAbove) {
+            // No permission needed for picker
         } else {
-            viewModel.onPermissionDenied()
+            if (permissionState.status.isGranted) {
+                viewModel.onPermissionGranted()
+            } else {
+                viewModel.onPermissionDenied()
+            }
         }
     }
 
@@ -113,36 +140,56 @@ fun ContactPickerApp() {
         ) {
             Button(
                 onClick = {
-                    when {
-                        permissionState.status.isGranted -> {
-                            viewModel.onPermissionGranted()
+                    if (isApi37OrAbove) {
+                        val requestedFields = arrayListOf(
+                            ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE,
+                            ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE,
+                            ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE
+                        )
+
+                        val intent = Intent(ACTION_PICK_CONTACTS).apply {
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+
+                            putStringArrayListExtra(
+                                EXTRA_PICK_CONTACTS_REQUESTED_DATA_FIELDS,
+                                requestedFields
+                            )
                         }
 
-                        permissionState.status.shouldShowRationale || !hasRequestedPermission -> {
-                            permissionState.launchPermissionRequest()
-                            hasRequestedPermission = true
-                        }
+                        pickerLauncher.launch(intent)
+                    } else {
+                        when {
+                            permissionState.status.isGranted -> {
+                                viewModel.onPermissionGranted()
+                            }
 
-                        else -> {
-                            // Open Settings
-                            val intent =
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                    data = Uri.fromParts("package", context.packageName, null)
-                                }
+                            permissionState.status.shouldShowRationale || !hasRequestedPermission -> {
+                                permissionState.launchPermissionRequest()
+                                hasRequestedPermission = true
+                            }
 
-                            context.startActivity(intent)
+                            else -> {
+                                // Open Settings
+                                val intent =
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.fromParts("package", context.packageName, null)
+                                    }
+
+                                context.startActivity(intent)
+                            }
                         }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = if (permissionState.status.isGranted) Icons.Default.ContactPage else Icons.Default.Settings,
+                    imageVector = if (isApi37OrAbove || permissionState.status.isGranted) Icons.Default.ContactPage else Icons.Default.Settings,
                     contentDescription = null
                 )
                 Spacer(Modifier.padding(4.dp))
 
                 val buttonText = when {
+                    isApi37OrAbove -> "Pick Contacts"
                     permissionState.status.isGranted -> "Refresh Contacts"
                     permissionState.status.shouldShowRationale || !hasRequestedPermission -> "Grant Permission"
                     else -> "Open Settings"
@@ -155,12 +202,13 @@ fun ContactPickerApp() {
 
             when (val state = uiState) {
                 is ContactUiState.NoAccess -> {
-                    val message =
-                        if (!hasRequestedPermission || permissionState.status.shouldShowRationale) {
+                    val message = when {
+                        isApi37OrAbove -> "Pick contacts to display them here."
+                        !hasRequestedPermission || permissionState.status.shouldShowRationale ->
                             "Access to contacts is required to display them here."
-                        } else {
-                            "Permission permanently denied. Please allow contact access in settings."
-                        }
+
+                        else -> "Permission permanently denied. Please allow contact access in settings."
+                    }
                     EmptyStateView(message)
                 }
 
@@ -170,7 +218,10 @@ fun ContactPickerApp() {
 
                 is ContactUiState.Success -> {
                     if (state.contacts.isEmpty()) {
-                        EmptyStateView("No contacts found.")
+                        val emptyMessage =
+                            if (isApi37OrAbove) "No contacts selected." else "No contacts found."
+
+                        EmptyStateView(emptyMessage)
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
